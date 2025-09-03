@@ -1,0 +1,33 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: sortwise_ci }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # CI-only dummy values (the Clerk key is a non-functional placeholder that only satisfies the build).
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sortwise_ci
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sortwise_ci
+      AI_PROVIDER: mock
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuZXhhbXBsZS5jb20k
+      CLERK_SECRET_KEY: sk_test_ci_only_placeholder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      # postinstall runs `prisma generate`
+      - run: npm ci
+      - run: npx prisma db push --skip-generate
+      - run: npm run lint
+      - run: npm run typecheck
+      # The integration tests sign in as the seeded demo users.
+      - run: npm run prisma:seed
+      - run: npm test
+      - run: npm run build
